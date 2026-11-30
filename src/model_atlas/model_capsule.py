@@ -367,4 +367,72 @@ class ModelCapsule:
                 
         if errors:
             raise ValueError("\n".join(errors))
-                
+            
+    def predict(self, newdata):
+        """Generate predictions for new data.
+        Applies 'pre_process_fun', then feat_eng_fun, gets model predictions and then applies post_process_fun. 
+        The raw data is not changed.
+        Parameters
+        ----------
+        newdata: pandas.DataFrame
+            Raw data to predict on.
+        
+        Returns
+        -------
+        numpy.ndarray
+            Predictions, one per row.
+        
+        Raises
+        ------
+        ValueError
+            If 'newdata' is None or the model is a multiclass classifier.
+        TypeError
+            If 'newdata' is not a pandas DataFrame.
+        NameError
+            If a function uses a package that is not imported.
+        RuntimeError
+            If the model's own prediction call fails.
+        """
+        if newdata is None:
+            raise ValueError("newdata is required for prediction.")
+            
+        if not isinstance(newdata, pd.DataFrame):
+            raise TypeError("newdata must be a pandas DataFrame.")
+            
+        tmp = newdata.copy()
+        tmp = _call_pipeline_fun(self.pre_process_fun, "pre_process_fun", tmp)
+        tmp = _call_pipeline_fun(self.feat_eng_fun, "feat_eng_fun", tmp)
+        raw_preds = _model_predict(self.model, tmp)
+        
+        return _call_pipeline_fun(self.post_process_fun, "post_process_fun", raw_preds, newdata)
+    
+    def __repr__(self):
+        """Structured summary shown by 'print(capsule)' or in the console."""
+        rule_eq = "=" * 60
+        rule_dash = "-" * 60
+        
+        n_raw = sum(value is not None for value in self.raw_variables)
+        n_eng = sum(value is not None for value in self.x_variables)
+        
+        lines = [rule_eq
+                 ,"ModelCapsule"
+                 ,rule_eq
+                 ,f" Model:      {type(self.model).__name__}"
+                 ,f"  Display name: {_na_coalesce(self.model_name, '<not set>')}"
+                 ,f"  Target:       {_na_coalesce(self.target_name, '<not set>')}"
+                 ,f"  Exposure:     {_na_coalesce(self.exposure_name, 'NA')} (val = {_format_number(self.expo_val)})"
+                 ,f"  Features:     {n_raw} original / {n_eng} engineered"
+                 ,rule_dash
+                 ,f"  Train rows:      {_format_nrow(self.train)}"
+                 ,f"  Test rows:       {_format_nrow(self.test)}"
+                 ,f"  Validation rows: {_format_nrow(self.validation)}"
+            ]
+    
+        if self.model_notes is not None:
+            lines += [rule_dash, f" Notes: {self.model_notes}"]
+            
+        lines.append(rule_eq)
+        
+        return "\n".join(lines)
+
+            
